@@ -1,0 +1,142 @@
+@@versions
+br-lan 98:48:27:27:18:49 QCA7420 MAC-QCA7420-1.3.1.2141-00-20160428-CS
+br-lan E8:48:B8:E2:A8:48 QCA7420 MAC-QCA7420-1.3.1.2141-00-20160428-CS
+br-lan 34:E8:94:D5:7E:79 QCA7420 MAC-QCA7420-1.3.1.2141-00-20160428-CS
+br-lan C4:71:54:59:90:F6 QCA7420 MAC-QCA7420-1.3.1.2141-00-20160428-CS
+@@networks
+source address = 98:48:27:27:18:49
+
+	network->NID = DB:D2:29:7F:43:D6:0C
+	network->SNID = 4
+	network->TEI = 16
+	network->ROLE = 0x02 (CCO)
+	network->CCO_DA = 98:48:27:27:18:49
+	network->CCO_TEI = 16
+	network->STATIONS = 4
+
+		station->MAC = 34:E8:94:D5:7E:79
+		station->TEI = 3
+		station->BDA = A8:63:7D:A6:7E:58
+		station->AvgPHYDR_TX = 318 mbps Primary
+		station->AvgPHYDR_RX = 288 mbps Primary
+
+		station->MAC = C4:71:54:59:90:F6
+		station->TEI = 5
+		station->BDA = A8:63:7D:A6:7E:66
+		station->AvgPHYDR_TX = 077 mbps Primary
+		station->AvgPHYDR_RX = 044 mbps Primary
+
+		station->MAC = E8:48:B8:E2:A8:48
+		station->TEI = 11
+		station->BDA = CC:2D:21:D0:81:54
+		station->AvgPHYDR_TX = 118 mbps Primary
+		station->AvgPHYDR_RX = 064 mbps Primary
+
+		station->MAC = 40:AE:30:30:E2:2B
+		station->TEI = 18
+		station->BDA = A8:63:7D:A6:7E:51
+		station->AvgPHYDR_TX = 061 mbps Primary
+		station->AvgPHYDR_RX = 068 mbps Primary
+
+source address = E8:48:B8:E2:A8:48
+
+	network->NID = DB:D2:29:7F:43:D6:0C
+	network->SNID = 4
+	network->TEI = 11
+	network->ROLE = 0x00 (STA)
+	network->CCO_DA = 98:48:27:27:18:49
+	network->CCO_TEI = 16
+	network->STATIONS = 4
+
+		station->MAC = 34:E8:94:D5:7E:79
+		station->TEI = 3
+		station->BDA = A8:63:7D:A6:7E:58
+		station->AvgPHYDR_TX = 000 mbps Primary
+		station->AvgPHYDR_RX = 000 mbps Primary
+
+		station->MAC = C4:71:54:59:90:F6
+		station->TEI = 5
+		station->BDA = A8:63:7D:A6:7E:66
+		station->AvgPHYDR_TX = 009 mbps Primary
+		station->AvgPHYDR_RX = 009 mbps Primary
+
+		station->MAC = 98:48:27:27:18:49
+		station->TEI = 16
+		station->BDA = B8:27:EB:20:CC:86
+		station->AvgPHYDR_TX = 064 mbps Primary
+		station->AvgPHYDR_RX = 118 mbps Primary
+
+		station->MAC = 40:AE:30:30:E2:2B
+		station->TEI = 18
+		station->BDA = A8:63:7D:A6:7E:51
+		station->AvgPHYDR_TX = 036 mbps Primary
+		station->AvgPHYDR_RX = 000 mbps Primary
+
+source address = C4:71:54:59:90:F6
+
+	network->NID = DB:D2:29:7F:43:D6:0C
+	network->SNID = 4
+	network->TEI = 5
+	network->ROLE = 0x00 (STA)
+	network->CCO_DA = 98:48:27:27:18:49
+	network->CCO_TEI = 16
+	network->STATIONS = 4
+
+		station->MAC = 34:E8:94:D5:7E:79
+		station->TEI = 3
+		station->BDA = A8:63:7D:A6:7E:58
+		station->AvgPHYDR_TX = 047 mbps Primary
+		station->AvgPHYDR_RX = 062 mbps Primary
+
+		station->MAC = E8:48:B8:E2:A8:48
+		station->TEI = 11
+		station->BDA = CC:2D:21:D0:81:54
+		station->AvgPHYDR_TX = 009 mbps Primary
+		station->AvgPHYDR_RX = 009 mbps Primary
+
+		station->MAC = 98:48:27:27:18:49
+		station->TEI = 16
+		station->BDA = B8:27:EB:20:CC:86
+		station->AvgPHYDR_TX = 044 mbps Primary
+		station->AvgPHYDR_RX = 077 mbps Primary
+
+		station->MAC = 40:AE:30:30:E2:2B
+		station->TEI = 18
+		station->BDA = A8:63:7D:A6:7E:51
+		station->AvgPHYDR_TX = 017 mbps Primary
+		station->AvgPHYDR_RX = 000 mbps Primary
+
+source address = 34:E8:94:D5:7E:79
+
+	network->NID = DB:D2:29:7F:43:D6:0C
+	network->SNID = 4
+	network->TEI = 3
+	network->ROLE = 0x00 (STA)
+	network->CCO_DA = 98:48:27:27:18:49
+	network->CCO_TEI = 16
+	network->STATIONS = 4
+
+		station->MAC = C4:71:54:59:90:F6
+		station->TEI = 5
+		station->BDA = A8:63:7D:A6:7E:66
+		station->AvgPHYDR_TX = 062 mbps Primary
+		station->AvgPHYDR_RX = 047 mbps Primary
+
+		station->MAC = E8:48:B8:E2:A8:48
+		station->TEI = 11
+		station->BDA = CC:2D:21:D0:81:54
+		station->AvgPHYDR_TX = 000 mbps Primary
+		station->AvgPHYDR_RX = 000 mbps Primary
+
+		station->MAC = 98:48:27:27:18:49
+		station->TEI = 16
+		station->BDA = B8:27:EB:20:CC:86
+		station->AvgPHYDR_TX = 288 mbps Primary
+		station->AvgPHYDR_RX = 318 mbps Primary
+
+		station->MAC = 40:AE:30:30:E2:2B
+		station->TEI = 18
+		station->BDA = A8:63:7D:A6:7E:51
+		station->AvgPHYDR_TX = 121 mbps Primary
+		station->AvgPHYDR_RX = 000 mbps Primary
+

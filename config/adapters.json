@@ -1,0 +1,11 @@
+{
+  "router": "root@192.168.50.3",
+  "adapters": {
+    "40:AE:30:30:E2:2B": { "name": "Main router (COVR .1)", "probe": "192.168.50.1", "required": true },
+    "34:E8:94:D5:7E:79": { "name": "COVR .2", "probe": "192.168.50.2", "required": true },
+    "98:48:27:27:18:49": { "name": "COVR .3 / Pi 3", "required": true },
+    "C4:71:54:59:90:F6": { "name": "COVR .4", "probe": "192.168.50.4", "required": true },
+    "E8:48:B8:E2:A8:48": { "name": "Victron (Venus OS)", "probe": "192.168.60.192", "required": true },
+    "98:25:4A:C5:98:48": { "name": "Pi 4 / laptop" }
+  }
+}

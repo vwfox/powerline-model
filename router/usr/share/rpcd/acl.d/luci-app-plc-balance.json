@@ -1,0 +1,21 @@
+{
+	"luci-app-plc-balance": {
+		"description": "Powerline coordinator status and rebalance",
+		"read": {
+			"file": {
+				"/usr/sbin/plc-balance status": [ "exec" ]
+			},
+			"ubus": {
+				"file": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/usr/sbin/plc-balance trigger": [ "exec" ]
+			},
+			"ubus": {
+				"file": [ "exec" ]
+			}
+		}
+	}
+}

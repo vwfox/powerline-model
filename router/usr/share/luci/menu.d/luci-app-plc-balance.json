@@ -1,0 +1,13 @@
+{
+	"admin/status/powerline": {
+		"title": "Powerline",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "plc-balance"
+		},
+		"depends": {
+			"acl": [ "luci-app-plc-balance" ]
+		}
+	}
+}

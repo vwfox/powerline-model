@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="powerline" nsURI="urn:powerline-model:core:1.0" nsPrefix="powerline">
+  <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="HomePlug AV powerline network (Qualcomm QCA7420/6410/7000 adapters), read with the open-plc-utils management messages VS_SW_VER (plctool -r) and VS_NW_INFO (plctool -m). Every adapter that answers reports the PHY rates it measures to every other station; an adapter that does not answer is still known from the reports of the others. Capabilities are abstract interfaces; device classes combine them through eSuperTypes. The assessment rules are declared in the 'powerline.rules' annotation of this package. The model is read only: nothing is ever written to an adapter."/></eAnnotations>
+  <eAnnotations source="powerline.rules">
+    <details key="goodRate" value="50"/>
+    <details key="idleRate" value="9"/>
+    <details key="documentation" value="Rates in Mbit/s (AvgPHYDR). A rate at or below idleRate is the ROBO fallback that adapters report when no user traffic crossed the path recently; it says nothing about the coupling and is not judged. A rate below goodRate is weak (the tpPLC Utility draws its red/green line at 50). 0 means no frame was ever seen in that direction."/>
+  </eAnnotations>
+  <eClassifiers xsi:type="ecore:EEnum" name="Health">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Result of the assessment, ordered from good to bad except UNKNOWN."/></eAnnotations>
+    <eLiterals name="UNKNOWN"/>
+    <eLiterals name="OK" value="1"/>
+    <eLiterals name="DEGRADED" value="2"/>
+    <eLiterals name="FAILED" value="3"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EEnum" name="StationRole">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="HomePlug AV station role (VS_NW_INFO network->ROLE)."/></eAnnotations>
+    <eLiterals name="STA"/>
+    <eLiterals name="PCO" value="1"/>
+    <eLiterals name="CCO" value="2"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EEnum" name="LinkQuality">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Quality of one rate according to the 'powerline.rules' annotation."/></eAnnotations>
+    <eLiterals name="NONE"><eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="0 Mbit/s: no frame seen in this direction."/></eAnnotations></eLiterals>
+    <eLiterals name="IDLE" value="1"><eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="At or below idleRate: ROBO fallback, no recent traffic, not judged."/></eAnnotations></eLiterals>
+    <eLiterals name="WEAK" value="2"><eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Below goodRate."/></eAnnotations></eLiterals>
+    <eLiterals name="GOOD" value="3"><eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="At or above goodRate."/></eAnnotations></eLiterals>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Device" abstract="true">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Something the bridge registers with DDSR."/></eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="deviceId" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Runtime id: 'network-&lt;NID without colons&gt;' or 'adapter-&lt;MAC without colons&gt;'."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Display name from the bridge configuration, else the id."/></eAnnotations>
+    </eStructuralFeatures>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Capability" abstract="true" interface="true">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Root of all capabilities."/></eAnnotations>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Assessed" abstract="true" interface="true" eSuperTypes="#//Capability">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Something the bridge judges after every poll."/></eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="health" eType="#//Health"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="findings" upperBound="-1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Plain-language reasons for the health, worst first. Empty when everything is fine."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="lastUpdate" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="ISO time of the poll the values come from."/></eAnnotations>
+    </eStructuralFeatures>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Coordination" abstract="true" interface="true" eSuperTypes="#//Assessed">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Who coordinates the network (central coordinator, CCo) and whether all adapters reach a good rate. The CCo beacons for everyone; when it is the worst coupled node it slows the whole network down. Change it by power-cycling the current CCo (automatic re-election), never by flashing the PIB."/></eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="nid" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Network id (7 bytes, from the network key)."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="snid" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Short network id."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="coordinatorMac" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="coordinatorName" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="coordinatorTei" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Terminal equipment id of the CCo. TEIs change on every rejoin; match by MAC."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="coordinatorBestRate" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Best rate in Mbit/s on any link of the CCo, weaker direction of that link."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="coordinatorCandidate" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Name of the adapter that would make the best CCo (highest sum of link rates, weaker direction each). Equal to coordinatorName when the right adapter already coordinates."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="adapterCount" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Adapters in the network (answering or reported by others)."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="answeringCount" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Adapters that answered the management messages themselves."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="goodCount" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Adapters whose health is OK."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="weakestAdapter" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Name of the adapter with the lowest throughput (lower of sendRate and receiveRate)."/></eAnnotations>
+    </eStructuralFeatures>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Throughput" abstract="true" interface="true" eSuperTypes="#//Assessed">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Throughput of one adapter, combined from the reports of all stations. sendRate is the best rate any other station measures RECEIVING from this adapter, receiveRate the best rate any other station measures SENDING to it. An adapter with sendRate 0 and a healthy receiveRate has a dead transmit direction; a power-cycle usually clears it."/></eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="mac" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="tei" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="role" eType="#//StationRole"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="bridgedMac" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Bridged destination address (BDA): the ethernet device seen behind the adapter."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="firmware" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="answers" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="True when the adapter answered the management messages itself."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="sendRate" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="receiveRate" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="sendQuality" eType="#//LinkQuality"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="receiveQuality" eType="#//LinkQuality"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="probeLoss" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Packet loss in % of the load probe (ping with large payload) to the probe address configured for this adapter. Unset without probe address."/></eAnnotations>
+    </eStructuralFeatures>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="probeRtt" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Average round trip time of the load probe in ms."/></eAnnotations>
+    </eStructuralFeatures>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Link">
+    <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="Rates between two adapters as reported by the first one (AvgPHYDR, Mbit/s)."/></eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="from" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="to" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="txRate" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="rxRate" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="PowerlineNetwork" eSuperTypes="#//Device #//Coordination">
+    <eAnnotations source="powerline.device"><details key="kind" value="network"/></eAnnotations>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="links" upperBound="-1" eType="#//Link" containment="true">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel"><details key="documentation" value="All rates reported in the last poll, one entry per reporting adapter and peer."/></eAnnotations>
+    </eStructuralFeatures>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="PowerlineAdapter" eSuperTypes="#//Device #//Throughput">
+    <eAnnotations source="powerline.device"><details key="kind" value="adapter"/></eAnnotations>
+  </eClassifiers>
+</ecore:EPackage>

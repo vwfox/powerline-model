@@ -1,0 +1,41 @@
+
+config settings 'main'
+	# bridge port with a direct ethernet path to the powerline adapters
+	option interface 'br-lan'
+	# the adapter in front of the main router; it answers no management MME
+	option gateway_adapter '40:AE:30:30:E2:2B'
+	# pinged through the powerline segment to detect a wedged gateway adapter
+	option gateway_probe '192.168.50.1'
+	# a probe slower or lossier than this means the network is not balanced
+	option max_probe_rtt '100'
+	option max_probe_loss '20'
+	# adapters that must not be coordinator (wedged the gateway adapter on 2026-09-24 and 2026-12-04)
+	list avoid_cco 'E8:48:B8:E2:A8:48'
+	# rebalance: reset the coordinator, wait, check again
+	option max_attempts '3'
+	option settle '90'
+	option log_lines '300'
+
+config adapter
+	option mac '40:AE:30:30:E2:2B'
+	option name 'Main router (COVR .1)'
+
+config adapter
+	option mac '34:E8:94:D5:7E:79'
+	option name 'COVR .2'
+
+config adapter
+	option mac '98:48:27:27:18:49'
+	option name 'COVR .3 / Pi 3'
+
+config adapter
+	option mac 'C4:71:54:59:90:F6'
+	option name 'COVR .4'
+
+config adapter
+	option mac 'E8:48:B8:E2:A8:48'
+	option name 'Victron (Venus OS)'
+
+config adapter
+	option mac '98:25:4A:C5:98:48'
+	option name 'Pi 4 (caravan)'

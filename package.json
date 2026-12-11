@@ -1,0 +1,14 @@
+{
+  "name": "powerline-model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ecore model of a HomePlug AV powerline network with a bridge that assesses coordinator and throughput and registers it with DDSR",
+  "scripts": {
+    "runtime": "node --experimental-strip-types --no-warnings src/runtime/main.ts",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@emfts/core": "file:../EMFTs/emfts"
+  }
+}

@@ -1,0 +1,265 @@
+#!/usr/bin/ucode
+// plc-balance - keep the HomePlug AV coordinator (CCo) on a well-placed adapter.
+//
+//   plc-balance status     JSON: coordinator, stations, links, probe, verdict, log
+//   plc-balance check      evaluate; rebalance if the network is not balanced (cron)
+//   plc-balance rebalance  reset the coordinator now, then retry until balanced
+//   plc-balance trigger    start "rebalance" in the background and return (LuCI button)
+//
+// A rebalance never flashes anything: it sends a soft reset (plctool -R) to the
+// current coordinator, which forces a new election, exactly like unplugging it.
+
+import { popen, readfile, writefile, mkdir, rmdir, stat } from 'fs';
+import { cursor } from 'uci';
+
+const PLCTOOL = '/usr/bin/plctool';
+const LOG = '/etc/plc-balance.log';
+const LOCK = '/var/run/plc-balance.lock';
+const SELF = '/usr/sbin/plc-balance';
+
+const uci = cursor();
+const cfg = (key, dflt) => uci.get('plc_balance', 'main', key) ?? dflt;
+const iface = cfg('interface', 'br-lan');
+const gatewayAdapter = uc(cfg('gateway_adapter', ''));
+const gatewayProbe = cfg('gateway_probe', '');
+const maxRtt = +cfg('max_probe_rtt', 50);
+const maxLoss = +cfg('max_probe_loss', 20);
+const maxAttempts = +cfg('max_attempts', 3);
+const settle = +cfg('settle', 90);
+const logLines = +cfg('log_lines', 300);
+let avoid = uci.get('plc_balance', 'main', 'avoid_cco') ?? [];
+if (type(avoid) != 'array') avoid = [avoid];
+avoid = map(avoid, uc);
+
+const names = {};
+uci.foreach('plc_balance', 'adapter', (s) => { if (s.mac) names[uc(s.mac)] = s.name ?? s.mac; });
+const label = (mac) => mac ? (names[mac] ? `${names[mac]} (${mac})` : mac) : 'none';
+
+function run(cmd) {
+	const p = popen(cmd + ' 2>/dev/null', 'r');
+	if (!p) return '';
+	const out = p.read('all') ?? '';
+	p.close();
+	return out;
+}
+
+function now() {
+	const t = localtime();
+	return sprintf('%04d-%02d-%02d %02d:%02d:%02d', t.year, t.mon, t.mday, t.hour, t.min, t.sec);
+}
+
+function shellQuote(s) {
+	return "'" + replace(s, "'", "'\\''") + "'";
+}
+
+function log(event, result, text) {
+	const line = `${now()}\t${event}\t${result}\t${text}`;
+	const old = split(readfile(LOG) ?? '', '\n');
+	const lines = filter(old, (l) => length(l) > 0);
+	push(lines, line);
+	writefile(LOG, join('\n', slice(lines, -logLines)) + '\n');
+	run(`logger -t plc-balance ${shellQuote(`${event} ${result}: ${text}`)}`);
+}
+
+// Parse "plctool -m all": one block per answering adapter with its view of the network.
+function readNetwork() {
+	const sources = {};
+	let src = null, st = null;
+	for (let line in split(run(`${PLCTOOL} -i ${iface} -m all`), '\n')) {
+		let m;
+		if ((m = match(line, /^source address = ([0-9A-F:]+)/))) {
+			src = { mac: m[1], role: null, cco: null, tei: null, stations: [] };
+			sources[m[1]] = src;
+		} else if (!src) {
+			continue;
+		} else if ((m = match(line, /network->TEI = (\d+)/))) {
+			src.tei = +m[1];
+		} else if ((m = match(line, /network->ROLE = \S+ \((\w+)\)/))) {
+			src.role = m[1];
+		} else if ((m = match(line, /network->CCO_DA = ([0-9A-F:]+)/))) {
+			src.cco = m[1];
+		} else if ((m = match(line, /station->MAC = ([0-9A-F:]+)/))) {
+			st = { mac: m[1], tx: null, rx: null };
+			push(src.stations, st);
+		} else if (st && (m = match(line, /station->TEI = (\d+)/))) {
+			st.tei = +m[1];
+		} else if (st && (m = match(line, /station->AvgPHYDR_TX = (\d+)/))) {
+			st.tx = +m[1];
+		} else if (st && (m = match(line, /station->AvgPHYDR_RX = (\d+)/))) {
+			st.rx = +m[1];
+		}
+	}
+
+	// The coordinator is the one most answering adapters agree on.
+	const votes = {};
+	for (let mac, s in sources) if (s.cco) votes[s.cco] = (votes[s.cco] ?? 0) + 1;
+	let cco = null;
+	for (let mac, n in votes) if (!cco || n > votes[cco]) cco = mac;
+
+	const stations = {};
+	const links = [];
+	for (let mac, s in sources) {
+		stations[mac] = { mac, name: names[mac], tei: s.tei, role: s.role, answers: true };
+		for (let p in s.stations) {
+			if (!stations[p.mac]) stations[p.mac] = { mac: p.mac, name: names[p.mac], tei: p.tei, role: null, answers: false };
+			push(links, { from: mac, to: p.mac, tx: p.tx, rx: p.rx });
+		}
+	}
+	// Adapters that do not answer MMEs (the gateway adapter) still show up as peers.
+	for (let mac, s in stations) {
+		if (!s.answers) {
+			s.tei = s.tei ?? null;
+			s.role = (mac == cco) ? 'CCO' : 'STA';
+		}
+	}
+	return { cco, stations: values(stations), links };
+}
+
+function probe() {
+	if (!gatewayProbe) return null;
+	const out = run(`ping -q -A -c 100 -s 1400 -w 10 ${gatewayProbe}`);
+	const loss = match(out, /(\d+)% packet loss/);
+	const rtt = match(out, /= [0-9.]+\/([0-9.]+)\/([0-9.]+)/);
+	return {
+		target: gatewayProbe,
+		loss: loss ? +loss[1] : 100,
+		avg: rtt ? +rtt[1] : null,
+		max: rtt ? +rtt[2] : null
+	};
+}
+
+function evaluate(net, pr) {
+	const reasons = [];
+	if (!net.cco)
+		push(reasons, 'no coordinator visible');
+	else if (net.cco in avoid)
+		push(reasons, `coordinator ${label(net.cco)} is on the avoid list`);
+	if (pr && (pr.avg == null || pr.loss > maxLoss || pr.avg > maxRtt))
+		push(reasons, sprintf('gateway probe %s: avg %s ms, loss %d %%', pr.target, pr.avg ?? '-', pr.loss));
+	return { balanced: length(reasons) == 0, reasons };
+}
+
+function describe(net, pr) {
+	let s = `CCo ${label(net.cco)}`;
+	if (pr) s += sprintf(', gateway probe avg %s ms, loss %d %%', pr.avg ?? '-', pr.loss);
+	return s;
+}
+
+function lock() {
+	const st = stat(LOCK);
+	if (st && time() - st.mtime > 30 * 60) rmdir(LOCK);   // stale after 30 min
+	return mkdir(LOCK) == true;
+}
+
+function unlock() {
+	rmdir(LOCK);
+}
+
+// Run fn under the lock; release it even when fn throws.
+function withLock(fn) {
+	if (!lock()) { warn('another run is active\n'); exit(1); }
+	try {
+		fn();
+	} catch (e) {
+		unlock();
+		warn(`plc-balance failed: ${e}\n`);
+		exit(1);
+	}
+	unlock();
+}
+
+function rebalance(reason, forced) {
+	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+		const net = readNetwork();
+		if (!net.cco) {
+			log('rebalance', 'failed', 'no coordinator visible, nothing to reset');
+			return false;
+		}
+		const answers = length(filter(net.stations, (s) => s.mac == net.cco && s.answers)) > 0;
+		if (!answers) {
+			log('rebalance', 'failed', `coordinator ${label(net.cco)} answers no management message, power-cycle it by hand`);
+			return false;
+		}
+		log('rebalance', 'reset', `attempt ${attempt}/${maxAttempts}: reset ${label(net.cco)} (${reason})`);
+		run(`${PLCTOOL} -i ${iface} -R ${net.cco}`);
+		sleep(settle * 1000);
+
+		const after = readNetwork();
+		const pr = probe();
+		const verdict = evaluate(after, pr);
+		if (verdict.balanced && (!forced || after.cco != net.cco)) {
+			log('rebalance', 'ok', describe(after, pr));
+			return true;
+		}
+		reason = length(verdict.reasons) ? join('; ', verdict.reasons) : `coordinator stayed ${label(after.cco)}`;
+	}
+	log('rebalance', 'gave up', `after ${maxAttempts} attempts: ${reason}`);
+	return false;
+}
+
+function readLog(n) {
+	const lines = filter(split(readfile(LOG) ?? '', '\n'), (l) => length(l) > 0);
+	return map(slice(lines, -n), (l) => {
+		const f = split(l, '\t');
+		return { time: f[0], event: f[1], result: f[2], text: f[3] };
+	});
+}
+
+function lastOf(entries, event, results) {
+	for (let i = length(entries) - 1; i >= 0; i--)
+		if (entries[i].event == event && (!results || entries[i].result in results)) return entries[i];
+	return null;
+}
+
+const cmd = ARGV[0];
+
+if (cmd == 'status') {
+	const net = readNetwork();
+	const pr = probe();
+	const verdict = evaluate(net, pr);
+	const entries = readLog(logLines);
+	for (let s in net.stations) s.label = label(s.mac);
+	printf('%.J\n', {
+		time: now(),
+		running: stat(LOCK) != null,
+		coordinator: net.cco ? { mac: net.cco, name: names[net.cco] } : null,
+		balanced: verdict.balanced,
+		reasons: verdict.reasons,
+		probe: pr,
+		settings: { gateway_adapter: gatewayAdapter, avoid_cco: avoid, max_probe_rtt: maxRtt, max_probe_loss: maxLoss, max_attempts: maxAttempts, settle },
+		stations: net.stations,
+		links: net.links,
+		last_check: lastOf(entries, 'check'),
+		last_rebalance: lastOf(entries, 'rebalance', [ 'ok', 'gave up', 'failed' ]),
+		log: slice(entries, -50)
+	});
+} else if (cmd == 'check') {
+	withLock(() => {
+		let net = readNetwork();
+		let pr = probe();
+		let verdict = evaluate(net, pr);
+		// A single slow probe can be a burst of other traffic: confirm before acting.
+		if (!verdict.balanced && !evaluate(net, null).reasons[0]) {
+			log('check', 'retry', join('; ', verdict.reasons) + ', measuring again in 30 s');
+			sleep(30000);
+			net = readNetwork();
+			pr = probe();
+			verdict = evaluate(net, pr);
+		}
+		if (verdict.balanced) {
+			log('check', 'ok', describe(net, pr));
+		} else {
+			log('check', 'unbalanced', join('; ', verdict.reasons));
+			rebalance(join('; ', verdict.reasons), false);
+		}
+	});
+} else if (cmd == 'rebalance') {
+	withLock(() => rebalance('requested by hand', true));
+} else if (cmd == 'trigger') {
+	if (stat(LOCK)) { printf('%.J\n', { started: false, reason: 'already running' }); exit(0); }
+	system(`( ${SELF} rebalance >/dev/null 2>&1 & )`);
+	printf('%.J\n', { started: true });
+} else {
+	warn('usage: plc-balance status|check|rebalance|trigger\n');
+	exit(2);
+}
