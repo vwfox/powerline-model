@@ -1,4 +1,4 @@
-# The powerline bridge as an image (ghcr.io/vwfox/powerline-model), built by build-image.sh for
+# The powerline bridge as an image (ghcr.io/vwfox/powerline-bridge), built by build-image.sh for
 # amd64 and arm64; deploy/Dockerfile stays the image of the Docker setup on the Pi. @emfts/core
 # comes from npm: 0.3.0-next.6 is what ../EMFTs/emfts holds. openssh-client: plctool runs on the
 # router (forced command, key from PLC_SSH_KEY); iputils-ping: the 10 ms load probes.

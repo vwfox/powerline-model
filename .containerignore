@@ -6,3 +6,5 @@ deploy
 *.log
 *.bak*
 .git
+**/*.bak*
+**/*.log
