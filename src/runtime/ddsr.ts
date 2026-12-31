@@ -17,6 +17,7 @@ import {
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { displayName, type PowerlineDevice } from './model.ts';
+import { Bearer, fetchWithBearer } from './portal.ts';
 
 const VERSION = '1.0.0';
 
@@ -25,6 +26,11 @@ export interface DdsrOptions {
   advertisedHost: string;
   provider: string;
   requestor: string;
+  /** Tokens for the broker (the portal's registry); none at a broker without sign-in. */
+  bearer?: Bearer;
+  /** Callers need a token of this issuer (and audience): a BearerTokenScheme on every REST flavor. */
+  issuer?: string;
+  audience?: string;
 }
 
 export class DdsrRegistration {
@@ -35,10 +41,12 @@ export class DdsrRegistration {
 
   private readonly powerline: EPackage;
   private readonly options: DdsrOptions;
+  private readonly bearer: Bearer;
 
   constructor(modelDir: string, powerline: EPackage, options: DdsrOptions) {
     this.powerline = powerline;
     this.options = options;
+    this.bearer = options.bearer ?? new Bearer(undefined);
     const resource = new XMIResourceFactory().createResource(URI.createURI('services.ecore'));
     this.resourceSet.getResources().add(resource);
     (resource as any).loadFromString(readFileSync(join(modelDir, 'services.ecore'), 'utf8'));
@@ -101,7 +109,7 @@ export class DdsrRegistration {
   }
 
   private async post(path: string, body: string): Promise<string> {
-    const response = await fetch(this.options.broker + path, {
+    const response = await fetchWithBearer(this.bearer, this.options.broker + path, {
       method: 'POST', body, headers: { 'content-type': 'application/xml', 'x-ddsr-requestor': this.options.requestor },
     });
     const text = await response.text();
@@ -145,6 +153,7 @@ export class DdsrRegistration {
       serviceInterfaces: interfaces,
       flavors: [this.create('RestFlavor', {
         name: 'rest', kind: 'REST', host: this.options.advertisedHost, basePath: `/devices/${device.id}`, operationFlavors,
+        securitySchemes: this.securitySchemes(),
       })],
       properties: [
         this.create('StringProperty', { name: 'ddsr.provider.lang', value: 'typescript' }),
@@ -160,6 +169,14 @@ export class DdsrRegistration {
     await this.post('/implementations', body);
     this.published.set(device.id, body);
     return offered.map((c) => `powerline.${c.getName()}`);
+  }
+
+  /** Behind the portal's gateway: callers bring a token of its sign-in, for this application. */
+  private securitySchemes(): EObject[] | undefined {
+    if (!this.options.issuer) return undefined;
+    return [this.create('BearerTokenScheme', {
+      name: 'portal', issuer: this.options.issuer, audiences: this.options.audience ? [this.options.audience] : undefined,
+    })];
   }
 
   async withdraw(): Promise<void> {

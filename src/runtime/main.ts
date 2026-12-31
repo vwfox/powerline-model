@@ -19,7 +19,8 @@
  *
  * Environment:
  *   PLC_ROUTER        ssh target running the forced command  (default from config, root@192.168.50.3)
- *   PLC_SSH_KEY       private key                            (default ~/.ssh/plc_bridge_ed25519)
+ *   PLC_SSH_KEY       private key                            (default ~/.ssh/plc_bridge_ed25519); in the
+ *                     portal the secret plc_ssh_key, see usableKey()
  *   PLC_CONFIG        adapter names and probes               (default ../../config/adapters.json)
  *   PLC_TOOL          plctool binary for the router          (default ../../bin/plctool-mipsel)
  *   PLC_FIXTURE       render a saved 'status' output instead of polling (no ssh, no probes)
@@ -29,6 +30,9 @@
  *   HTTP_PORT         default 8093
  *   DDSR_BROKER       broker REST root; when set, devices are registered there
  *   DDSR_ADVERTISE    base URL consumers use to reach this API
+ *   DDSR_TOKEN_URI …  in the portal: the token of the application's own client, see portal.ts
+ *
+ * Empty values count as unset (a package passes an empty setting as "").
  */
 import { execFile, spawn } from 'node:child_process';
 import { createReadStream, readFileSync } from 'node:fs';
@@ -37,17 +41,19 @@ import { homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { assess, type AdapterConfig, type NetworkState, type ProbeResult } from './assess.ts';
 import { DdsrRegistration } from './ddsr.ts';
+import { Bearer, portalFromEnv } from './portal.ts';
 import { displayName, loadModels, PowerlineDevices, toJson, type PowerlineDevice } from './model.ts';
 import { parseStatus } from './plctool.ts';
+import { usableKey } from './key.ts';
 
 const root = new URL('../..', import.meta.url).pathname;
-const env = (key: string, fallback: string): string => process.env[key] ?? fallback;
+const env = (key: string, fallback: string): string => process.env[key] || fallback;
 const modelDir = env('MODEL_DIR', join(root, 'model'));
 const models = loadModels(modelDir);
 const config = JSON.parse(readFileSync(env('PLC_CONFIG', join(root, 'config/adapters.json')), 'utf8')) as
   { router: string; adapters: Record<string, AdapterConfig> };
 const router = env('PLC_ROUTER', config.router);
-const sshKey = env('PLC_SSH_KEY', join(homedir(), '.ssh/plc_bridge_ed25519'));
+const sshKey = usableKey(env('PLC_SSH_KEY', join(homedir(), '.ssh/plc_bridge_ed25519')));
 const tool = env('PLC_TOOL', join(root, 'bin/plctool-mipsel'));
 const pollInterval = Number(env('POLL_INTERVAL', '60')) * 1000;
 const probeCount = Number(env('PROBE_COUNT', '200'));
@@ -101,11 +107,14 @@ const devices = new PowerlineDevices(models);
 
 let registration: DdsrRegistration | null = null;
 if (process.env.DDSR_BROKER) {
+  const access = portalFromEnv();
   const ip = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address ?? 'localhost';
   registration = new DdsrRegistration(modelDir, models.powerline, {
     broker: process.env.DDSR_BROKER, advertisedHost: env('DDSR_ADVERTISE', `http://${ip}:${port}`),
-    provider: 'powerline-bridge', requestor: 'powerline-bridge',
+    provider: access?.clientId ?? 'powerline-bridge', requestor: access?.clientId ?? 'powerline-bridge',
+    bearer: new Bearer(access), issuer: access?.issuer, audience: access?.audience,
   });
+  if (access) console.log(`DDSR: registering as client ${access.clientId} at ${process.env.DDSR_BROKER}`);
 }
 const register = (device: PowerlineDevice): void => {
   if (!registration) return;
@@ -188,7 +197,7 @@ const server = createServer((req, res) => {
     reply(500, { error: (error as Error).message });
   }
 });
-server.listen(port, () => console.log(`HTTP API on port ${port}, polling ${process.env.PLC_FIXTURE ?? router} every ${pollInterval / 1000} s`));
+server.listen(port, () => console.log(`HTTP API on port ${port}, polling ${process.env.PLC_FIXTURE || router} every ${pollInterval / 1000} s`));
 
 let timer: NodeJS.Timeout | undefined;
 let stopped = false;
